@@ -1,0 +1,1 @@
+import{_ as e,o as a,c as d,a2 as s}from"./chunks/framework.DPJSKfgD.js";const p=JSON.parse('{"title":"TN","description":"","frontmatter":{},"headers":[],"relativePath":"tests/tn.md","filePath":"tests/tn.md"}'),n={name:"tests/tn.md"};function o(r,t,c,i,_,l){return a(),d("div",null,[...t[0]||(t[0]=[s("",4)])])}const u=e(n,[["render",o]]);export{p as __pageData,u as default};

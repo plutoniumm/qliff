@@ -1,0 +1,1 @@
+import{_ as t,o as s,c as d,a2 as a}from"./chunks/framework.DPJSKfgD.js";const p=JSON.parse('{"title":"DEM","description":"","frontmatter":{},"headers":[],"relativePath":"tests/dem.md","filePath":"tests/dem.md"}'),r={name:"tests/dem.md"};function o(i,e,c,n,l,h){return s(),d("div",null,[...e[0]||(e[0]=[a("",4)])])}const _=t(r,[["render",o]]);export{p as __pageData,_ as default};
