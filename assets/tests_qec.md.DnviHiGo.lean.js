@@ -1,0 +1,1 @@
+import{_ as e,o as a,c as s,a2 as d}from"./chunks/framework.DPJSKfgD.js";const p=JSON.parse('{"title":"QEC","description":"","frontmatter":{},"headers":[],"relativePath":"tests/qec.md","filePath":"tests/qec.md"}'),r={name:"tests/qec.md"};function o(i,t,n,c,l,h){return a(),s("div",null,[...t[0]||(t[0]=[d("",4)])])}const u=e(r,[["render",o]]);export{p as __pageData,u as default};

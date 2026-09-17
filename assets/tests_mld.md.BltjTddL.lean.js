@@ -1,1 +1,0 @@
-import{_ as e,o as d,c as o,a2 as s}from"./chunks/framework.DPJSKfgD.js";const l=JSON.parse('{"title":"MLD","description":"","frontmatter":{},"headers":[],"relativePath":"tests/mld.md","filePath":"tests/mld.md"}'),a={name:"tests/mld.md"};function r(c,t,n,i,_,h){return d(),o("div",null,[...t[0]||(t[0]=[s("",4)])])}const p=e(a,[["render",r]]);export{l as __pageData,p as default};
