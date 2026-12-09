@@ -1,0 +1,20 @@
+# rule 2: talk to the reader, present tense
+extends: existence
+message: "Rule 2, talk to the reader: drop '%s'."
+level: warning
+ignorecase: true
+tokens:
+  - we
+  - "we're"
+  - "we've"
+  - "we'll"
+  - our
+  - ours
+  - "let's"
+  - will
+  - "won't"
+  - "you'll"
+  - "it'll"
+  - lets you
+  - allows you to
+  - enables you to

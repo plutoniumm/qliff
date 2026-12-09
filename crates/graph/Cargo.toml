@@ -1,0 +1,15 @@
+[package]
+name = "qliff-graph"
+description = "qliff: coupling-map graph work (a circuit's two-qubit graph seated on a chip, shortest paths to spare qubits)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+py = ["dep:pyo3", "dep:qliff-glue"]
+
+[dependencies]
+qliff-core.workspace = true
+petgraph = "0.8"
+pyo3 = { workspace = true, optional = true }
+qliff-glue = { workspace = true, optional = true }

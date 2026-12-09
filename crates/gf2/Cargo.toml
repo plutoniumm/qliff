@@ -1,0 +1,14 @@
+[package]
+name = "qliff-gf2"
+description = "qliff: GF(2) elimination for codes (rank, nullspace, span tests)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+py = ["dep:pyo3", "dep:qliff-glue"]
+
+[dependencies]
+qliff-core.workspace = true
+pyo3 = { workspace = true, optional = true }
+qliff-glue = { workspace = true, optional = true }

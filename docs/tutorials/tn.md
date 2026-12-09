@@ -1,0 +1,512 @@
+---
+title: Tensor-Network Decoder
+outline: 2
+---
+
+# Decode with a tensor network <Badge type="info" text="Tutorial 04 of 10" />
+
+<script setup>
+import DegeneracyPlay from '../_tut/tn/DegeneracyPlay.svelte'
+import TensorPlay from '../_tut/tn/TensorPlay.svelte'
+import FactorGraphPlay from '../_tut/tn/FactorGraphPlay.svelte'
+import ContractionPlay from '../_tut/tn/ContractionPlay.svelte'
+import CostChart from '../_tut/tn/CostChart.svelte'
+import TruncationPlay from '../_tut/tn/TruncationPlay.svelte'
+</script>
+
+## Ask the right question
+
+A quantum code never tells you which physical errors happened. It hands you a **syndrome**: a short list of parity checks that came out odd. Your job is to guess a correction that undoes the error's effect on the encoded logical information. The catch:
+
+::: tip Many errors, one syndrome, one logical effect
+
+Different physical errors often produce the *same* syndrome, and often the *same* effect on the logical qubit. To rank the options correctly, do not pick the single most likely error. Add up the probability of *every* error in each logical class.
+:::
+
+[Matching](./mwpm) and [belief propagation](./bp) answer a slightly wrong question: *what is the single most likely error?* The right question is *which logical class is most likely*, summed over all the errors inside it:
+
+$$
+\hat{L} = \arg\max_{L}\; P(L \mid s) \;=\; \arg\max_{L}\; \sum_{e \,\in\, L,\; e \,\vdash\, s} P(e)
+$$
+
+The sum runs over every error $e$ that is consistent with the observed syndrome $s$ and belongs to logical class $L$. Evaluating it exactly is **maximum-likelihood decoding (MLD)**. The tensor network is the machine that evaluates it. When the error model is the true noise, no decoder fails less often on average.
+
+## See the degeneracy
+
+Take a 3-qubit repetition code. Two parity checks compare neighbouring qubits. Each check can also *misreport* itself (a measurement error, labelled `m`), as checks on hardware do.
+
+When **both** checks fire, syndrome `(1, 1)`, many distinct error patterns explain it: data flips, readout glitches, and combinations. They do not all agree on the logical outcome. Build the class sums by hand and watch which one wins.
+
+**Class sums for syndrome (1,1)**
+
+<SvelteIsland :component="DegeneracyPlay" />
+
+Legend:
+
+- class I = no logical flip
+- class L = logical flip
+
+::: tip The summation IS the decoder
+
+A decoder that inspects only one error throws away the weight of every other error in the same class. Summing it back is the whole job.
+
+On a 2-D surface code a class can hold exponentially many medium-weight errors. There that sum is the difference between a working decoder and a failing one.
+:::
+
+## Write sums as tensors
+
+To evaluate that sum over *all* errors without listing them one by one, you need a compact notation for "multiply these arrays and sum over a shared index". That notation is a **tensor network**.
+
+A tensor is a multi-index array, and each index is a *leg*. A vector has one leg, a matrix has two. **Contraction** means summing over a leg shared by two tensors: the generalized matrix product. Edit the entries below, and the shared-leg sum (here over $k$) recomputes live.
+
+**Contract two 2x2 tensors**
+
+<SvelteIsland :component="TensorPlay" />
+
+Legend:
+
+- i = row index (open leg of A)
+- j = column index (open leg of B)
+- warmer cell = larger value
+
+As an equation, contracting tensors $A$ and $B$ over a shared leg $k$ is
+
+$$
+C_{ij} \;=\; \sum_{k} A_{ik}\,B_{kj},
+$$
+
+where the summed index $k$ disappears and the free indices $i,j$ become the legs of the result. In NumPy the same shared-leg sum is one `einsum` call, with one subscript letter per leg:
+
+```python run
+import numpy as np
+
+A = np.array([[1.0, 2.0], [3.0, 4.0]])
+B = np.array([[5.0, 6.0], [7.0, 8.0]])
+C = np.einsum("ik,kj->ij", A, B)  # sum over the shared leg k
+print(np.array_equal(C, A @ B))
+```
+
+::: info Why this is the same operation as the sum
+
+In the decoder every leg carries a bit. Summing over a shared leg means "consider both bit values and add". Chain enough of these together and you have summed over every assignment of every bit: every error pattern, at once.
+:::
+
+That is the whole plan. What remains is to see which tensors to build. The rest of the page does it on one tiny decoding problem, carried through to qliff's decoder.
+
+## Set up the example
+
+Take the repetition code from the degeneracy demo, but drop the measurement errors. What is left is the smallest problem that still decodes: three mechanisms, two checks, one shot.
+
+**The setup.** A 3-bit repetition code stores one logical bit as `000` or `111`. Check 0 compares bits 0 and 1. Check 1 compares bits 1 and 2. Three error mechanisms, one per bit, each fire independently with prior $p = 0.1$.
+
+The logical readout is the parity $b_0 \oplus b_1 \oplus b_2$ (0 for `000`, 1 for `111`), so every flip toggles it. An error pattern's logical class is its number of flips mod 2.
+
+| mechanism | flips | lights | prior |
+|---|---|---|---|
+| $e_0$ | bit 0 | check 0 | 0.1 |
+| $e_1$ | bit 1 | checks 0 and 1 | 0.1 |
+| $e_2$ | bit 2 | check 1 | 0.1 |
+
+**The shot.** You run once and measure the syndrome $s = 10$: check 0 fired, check 1 stayed quiet.
+
+With only $2^3 = 8$ possible error patterns, brute force works: list them all, keep the rows whose syndrome is 10, sum per class.
+
+| pattern | $P(e)$ | syndrome | matches $s = 10$? | class |
+|---|---|---|---|---|
+| (none) | $0.9^3 = 0.729$ | 00 | no | I |
+| $e_0$ | $0.1 \cdot 0.9^2 = 0.081$ | 10 | **yes** | L |
+| $e_1$ | $0.081$ | 11 | no | L |
+| $e_2$ | $0.081$ | 01 | no | L |
+| $e_0 e_1$ | $0.1^2 \cdot 0.9 = 0.009$ | 01 | no | I |
+| $e_0 e_2$ | $0.009$ | 11 | no | I |
+| $e_1 e_2$ | $0.009$ | 10 | **yes** | I |
+| $e_0 e_1 e_2$ | $0.1^3 = 0.001$ | 00 | no | L |
+
+Two rows survive. The class sums are
+
+$$
+W(\mathrm{I}) = 0.009, \qquad W(\mathrm{L}) = 0.081,
+$$
+
+and the argmax says **class L**: report a logical flip, with posterior confidence $0.081 / (0.081 + 0.009) = 90\%$.
+
+Hold on to those two numbers. Everything below is one machine, built three ways, whose output is this same pair of numbers without ever writing the 8-row table. That matters because the table has $2^{\#\text{mechanisms}}$ rows, and a distance-25 surface code has thousands of mechanisms.
+
+## Build the network
+
+The network for the running example has six tensors and nine legs. Every leg is a wire carrying one bit. A tensor entry is the number the tensor assigns to one setting of its legs' bits.
+
+```
+[e0]------(check 0)------[e1]------(check 1)------[e2]
+  \          pin 1        |          pin 0          /
+   \                      |                        /
+    +-------------< observable parity >-----------+
+                          |
+                       open leg L
+```
+
+Three kinds of tensor appear.
+
+**A biased copy per mechanism** (the `[e]` nodes). Mechanism $e_0$ touches check 0 and the logical readout, so its tensor has two legs:
+
+| leg to check 0 | leg to readout | value |
+|---|---|---|
+| 0 | 0 | 0.9 |
+| 1 | 1 | 0.1 |
+| 0 | 1 | 0 |
+| 1 | 0 | 0 |
+
+Read it as a statement: $e_0$ either did not fire (weight $1-p = 0.9$, both legs report 0) or fired (weight $p = 0.1$, both legs report 1). The zero entries forbid a mechanism from telling one neighbour it fired and another that it did not.
+
+$e_2$'s tensor is the same. $e_1$ touches both checks and the readout, so its copy has three legs: 0.9 at `000`, 0.1 at `111`, 0 at the other six entries.
+
+**A parity tensor per check, pinned to the measured bit** (the `(check)` nodes). Check 0 read 1, so its tensor is 1 where its two legs XOR to 1, and 0 elsewhere:
+
+| leg from $e_0$ | leg from $e_1$ | value |
+|---|---|---|
+| 0 | 1 | 1 |
+| 1 | 0 | 1 |
+| 0 | 0 | 0 |
+| 1 | 1 | 0 |
+
+A hard constraint: "exactly one of $e_0, e_1$ fired". Check 1 read 0, so its table is the complement: 1 at `00` and `11`, 0 at `01` and `10`. It says "$e_1$ and $e_2$ fired together or not at all".
+
+**One observable parity with an open leg** (the `< >` node). It has four legs: the three readout legs plus an open leg $L$ that no other tensor touches.
+
+Its entry is 1 when the four bits XOR to 0 (8 of its 16 entries), else 0. It forces $L = e_0 \oplus e_1 \oplus e_2$: the open leg carries the pattern's logical class.
+
+Now pick any assignment of the nine bits and multiply the six tensor entries it selects:
+
+- You get 0 if the assignment breaks a copy or a pinned check.
+- You get $P(e)$ if it is a syndrome-consistent error pattern, tagged with its class on $L$.
+
+Summing that product over all assignments is the brute-force table, term for term. Contraction organizes the sum so the table never appears.
+
+**The running example as a live network**
+
+<SvelteIsland :component="FactorGraphPlay" />
+
+Legend:
+
+- biased-copy tensor = mechanism, carries [1-p, p]
+- parity tensor = check, pinned to its syndrome bit
+- fired check = syndrome bit 1
+- observable parity (triangle) = open leg, predicted flip
+- leg = shared index
+- highlighted leg = touches a fired check
+
+## Contract it by hand
+
+To contract the network, merge two tensors that share legs, again and again. Multiply entries that agree on the shared bits, sum the shared bits away, and keep the rest.
+
+Any merge order gives the same final tensor: order only changes the cost. Sweep the chain left to right, in three steps.
+
+**Step 1: absorb $e_0$, check 0, and $e_1$.** Check 0's pin allows only "one of $e_0, e_1$ fired". Merge the two copies with the pinned parity (two pairwise merges).
+
+That sums $e_0$'s bit away and leaves a tensor $T_1$ with three legs: $e_0$'s readout leg, $e_1$'s leg to check 1, and $e_1$'s readout leg. Its nonzero entries:
+
+| $e_0$ readout | $e_1$ to check 1 | $e_1$ readout | value | reading |
+|---|---|---|---|---|
+| 0 | 1 | 1 | $0.9 \times 0.1 = 0.09$ | $e_1$ fired, $e_0$ did not |
+| 1 | 0 | 0 | $0.1 \times 0.9 = 0.09$ | $e_0$ fired, $e_1$ did not |
+
+The other six entries are 0. Two branches survive, tied at 0.09: each has one flip so far. Bit 2 breaks the tie.
+
+**Step 2: absorb check 1 and $e_2$.** Check 1's pin (target 0) forces $e_2 = e_1$. In the top branch $e_1$ fired, so $e_2$ must fire too: $0.09 \times 0.1 = 0.009$. In the bottom branch neither fires: $0.09 \times 0.9 = 0.081$. The result $T_2$ has the three readout legs:
+
+| $e_0$ readout | $e_1$ readout | $e_2$ readout | value | pattern |
+|---|---|---|---|---|
+| 0 | 1 | 1 | 0.009 | $e_1 e_2$ |
+| 1 | 0 | 0 | 0.081 | $e_0$ |
+
+**Step 3: fold in the observable parity.** It XORs the three readout bits onto the open leg. The top row lands on $L = 0$, the bottom on $L = 1$:
+
+$$
+W \;=\; [\,W(\mathrm{I}),\ W(\mathrm{L})\,] \;=\; [\,0.009,\ 0.081\,].
+$$
+
+That is the brute-force pair, argmax class L, and no table anywhere. The six inconsistent patterns were never generated: the pinned checks zeroed them out branch by branch, and the class sums built up as the sweep moved.
+
+The biggest tensor the sweep built was $T_1$ with $2^3 = 8$ numbers. The biggest it ever held was the 16-entry observable parity.
+
+In symbols, the sweep evaluated the class sum from the top of the page, one number per class:
+
+$$
+W(\ell) \;=\; \sum_{e_0, e_1, e_2} \prod_{m} \mathrm{copy}_m(e_m)\ \prod_{d} \delta\!\bigl(\partial e|_d = s_d\bigr)\ \delta\!\bigl(e_0 \oplus e_1 \oplus e_2 = \ell\bigr) \;=\; \sum_{e\,\in\,\ell,\ e\,\vdash\, s} P(e),
+$$
+
+where $\partial e|_d$ is the parity that pattern $e$ throws on check $d$. The copy factors supply $P(e)$. The pinned checks kill every pattern with the wrong syndrome. The observable delta files each survivor under its class $\ell$.
+
+**Contraction of the running example, step by step**
+
+<SvelteIsland :component="ContractionPlay" />
+
+Legend:
+
+- class I weight = no logical flip
+- class L weight = logical flip
+
+::: tip This is the qliff decoder
+
+qliff's `mld` (`crates/tn`) contracts in this order. It builds the network once per error model and plans one sweep: the mechanisms one at a time, sorted so that few checks are open at once.
+
+A check's parity is pinned right after its last mechanism. Per shot only the pinned bits change, and the argmax of the final tensor is the prediction.
+:::
+
+## Find the widest cut
+
+A tensor with $k$ legs holds $2^k$ numbers. In the sweep above the working tensor never grew past 3 legs.
+
+That stays true for a repetition chain of any length: the boundary between "absorbed" and "not yet absorbed" always cuts the same two or three legs. Cost grows linearly with chain length, which is why the demo above is instant.
+
+Now tile the mechanisms in two dimensions, as a $d \times d$ surface code does. Whatever the merge order, at some point the boundary between absorbed and not yet absorbed cuts across the lattice. It cuts about $d$ legs at once, so the working tensor holds about $2^d$ numbers.
+
+| network | legs on the widest cut | working tensor |
+|---|---|---|
+| repetition chain, any length | 2-3 | 8 numbers |
+| surface code $5 \times 5$ | ~5 | 32 numbers |
+| surface code $11 \times 11$ | ~11 | 2,048 numbers |
+| surface code $25 \times 25$ | ~25 | 33,554,432 numbers |
+
+The smallest achievable "widest cut" over all merge orders is the network's **treewidth**. Chains have constant treewidth, and 2-D grids have treewidth proportional to $d$. Exact contraction pays $2^{\text{treewidth}}$: far better than the $2^{\#\text{mechanisms}}$ table, but still exponential in the distance.
+
+qliff's `mld` holds at most 24 open legs ($2^{24}$ numbers). It refuses a wider model when it builds, and `tn` decodes that model instead.
+
+**Cost vs code distance**
+
+<SvelteIsland :component="CostChart" />
+
+Legend:
+
+- brute force = all 2^(#mechanisms) errors
+- TN cost = largest intermediate 2^k
+- inspected distance = d
+
+So exact MLD is affordable at small distance and hopeless at large distance, unless the intermediates stay small without giving up the sum. They can, approximately.
+
+## Turn the chi dial
+
+Freeze the contraction partway. The partial result is one tensor over the open legs. Split those legs into a left group and a right group, and reshape the tensor into a matrix $M$: left bits by right bits.
+
+Take its thin SVD, $M = \sum_k \sigma_k\, u_k v_k^{\dagger}$ with $\sigma_1 \ge \sigma_2 \ge \dots \ge 0$. Keep only the $\chi$ largest singular values. The two sides now meet at one bond of size $\chi$ instead of $2^s$, where $s$ is the number of legs on the smaller side.
+
+A **matrix product state** makes this cut at every split at once: a chain of small tensors, one per open leg, joined by bonds of size at most $\chi$, the **bond dimension**.
+
+This is the approach of Bravyi, Suchara, and Vargo ([arXiv:1405.4883](https://arxiv.org/abs/1405.4883)). qliff's `tn` keeps the sweep's partial result this way, with $\chi$ set by `max_bond`.
+
+- **What $\chi$ buys.** Cuts stop growing exponentially. A boundary of $k$ legs that held $2^k$ numbers is carried in $k$ pieces of about $2\chi^2$ numbers each. For the $d = 25$ cut at $\chi = 16$ that is about 13,000 numbers instead of $2^{25}$.
+- **What $\chi$ costs.** The discarded tail. Keeping the top $\chi$ terms is the best rank-$\chi$ approximation of $M$ (Eckart-Young), and the relative error is the weight of what was dropped:
+
+$$
+\varepsilon(\chi) \;=\; \frac{\lVert M - M_\chi\rVert_F}{\lVert M\rVert_F} \;=\; \sqrt{\frac{\sum_{k>\chi}\sigma_k^2}{\sum_{k}\sigma_k^2}}\,.
+$$
+
+At low noise the spectrum decays fast. The no-error branch and a few light perturbations carry most of the weight, so a small $\chi$ discards little.
+
+**Bond singular-value spectrum**
+
+<SvelteIsland :component="TruncationPlay" />
+
+Legend:
+
+- kept singular value = k <= χ
+- dropped singular value = k > χ
+- χ cutoff = bond dimension
+
+::: details Worked example: which σₖ of an 8x8 bond survive χ = 2?
+
+1. The thin SVD of this bond (the matrix `svdTruncate` builds in `tensor.ts`) has the spectrum $\sigma = [\,4.243,\ 0.646,\ 0.234,\ 0.130,\ 0.106,\ 0.088,\ 0.077,\ 0.071\,]$.
+2. Pick $\chi = 2$: keep $\sigma_1=4.243$ and $\sigma_2=0.646$. Drop the other six $(0.234,\dots,0.071)$. The bond shrinks from dimension 8 to 2.
+3. Total weight $\sum_k \sigma_k^2 = 18.52$. Kept weight $4.243^2 + 0.646^2 = 18.42$. Discarded tail $\sum_{k>2}\sigma_k^2 = 0.102$.
+4. Truncation error $\varepsilon = \sqrt{0.102 / 18.52} = \sqrt{0.00550} \approx 0.0741$.
+
+**Result.** χ = 2 keeps the top **2 of 8** singular values at a **7.41%** truncation error, and the bond carries 2 numbers instead of 8. Raise χ to 3 and the error drops to 5.03%. At χ = 8 it is 0 and the contraction is the exact one.
+:::
+
+::: tip The χ dial in short
+
+$\chi \to \infty$ is exact maximum likelihood (nothing dropped). Finite $\chi$ is the best rank-$\chi$ approximation of every cut: bounded cost, measurable error, one knob.
+:::
+
+For the running example the dial changes nothing. Its bonds are already tiny, and a capped contraction returns the same $[\,0.009,\ 0.081\,]$.
+
+## Decode with qliff
+
+[`mld`](/api/decoders#mld) builds this network from the shots' error model. It has one biased copy per mechanism, one pinned parity per detector (a detector is the model's name for a check), and one open-legged parity per observable.
+
+A one-round distance-3 repetition code, with a bit flip on each qubit, gives the running example's three mechanisms. One difference: qliff reads the logical bit off qubit 0 alone, so only $e_0$ flips the observable.
+
+The two readouts differ by check 1, which the shot fixes, so they rank the classes the same way.
+
+The example builds the shot $s = 10$ from its measurement records with [`Shots`](/api/shots#Shots), and decoding it returns the class computed by hand:
+
+```python run
+import numpy as np
+
+from qliff import Shots
+from qliff.codes import repetition
+from qliff.decoders import mld, tn
+from qliff.noise import Pauli
+
+# one round of the distance-3 repetition code: qubits 0, 1, 2 flip with chance 0.1 after their reset
+exp = repetition(3).memory(rounds=1).noise(Pauli(x=0.1).at("reset").on(0, 1, 2))
+bitflip = exp["Z"]  # the Z memory is the bit-flip code of the running example
+
+for p, dets, obs in bitflip.dem().mechanisms:
+    print(round(p, 3), dets, obs)
+
+# the shot s = 10. Records: check 0 reads 1 and check 1 reads 0, then qubits 0, 1, 2 read 1, 0, 0
+shot = Shots(bitflip, np.array([[1, 0, 1, 0, 0]]))
+print(shot.detectors)
+print(mld(shot).predictions)
+
+# the chi dial: cap every bond at 2. Same answer on this small network
+print(tn(shot, max_bond=2).predictions)
+```
+
+The shot has four detectors: the round's two checks, then the two that compare the final readout with them. Only the first one fired.
+
+[`tn`](/api/decoders#tn) is the χ dial of the previous section, with `max_bond=16` by default. On this network capping changes nothing. On a large one it trades accuracy for cost. `mld` is the exact contraction and takes no options.
+
+## Build it yourself {#implementation}
+
+The decoder fits in a page. Below are three views of the same algorithm: language-neutral pseudocode, a NumPy version of the running example that reproduces every number in the prose, and the qliff decoders at scale.
+
+### Read the pseudocode
+
+Build the network once per error model. Per shot only the detector pins change. The contraction order affects cost, never the value.
+
+```text
+MLD-DECODE(error model, syndrome s):
+  # 1. error-probability tensors: one binary variable per mechanism
+  for each mechanism m with prior p_m, detectors D_m, observables O_m:
+      T[m] <- biased-copy tensor with one leg per member of D_m and O_m
+              (weight 1-p_m on the all-zero corner, p_m on the all-one corner)
+
+  # 2. wire the tensors together by parity constraint
+  for each detector d:
+      P[d] <- parity tensor over the legs of mechanisms touching d,
+              pinned to the observed syndrome bit s_d
+  for each observable o:
+      Q[o] <- parity tensor over the legs of mechanisms flipping o,
+              plus one OPEN leg carrying o's predicted flip
+
+  # 3. contract along one sweep, planned once per model
+  order the mechanisms so that few detectors are open at once
+  for each mechanism m in that order:
+      absorb T[m] into the running tensor
+      for each detector d that m is the last to touch:
+          absorb P[d]                     # pin d to s_d, its leg closes
+      optional: cut the running tensor's bonds to chi   # tn, max_bond
+  absorb every Q[o]
+
+  # 4. read off the class weights and pick the likelier logical class
+  W <- final tensor, indexed by the open observable legs
+  return argmax over L of W(L)
+```
+
+### Run it without qliff
+
+The running example twice: brute force over all $2^3$ patterns, then the three-step einsum sweep from the prose. The intermediates `t1` and `t2` match the step tables, and both routes end at `[0.009 0.081]` with argmax class L.
+
+A single einsum over a whole network runs out of NumPy's 52 subscript letters on bigger models. qliff's `mld` never writes one: it adds one mechanism at a time.
+
+```python run
+from itertools import product
+
+import numpy as np
+
+# the running example: 3-bit repetition code, three mechanisms with prior
+# p = 0.1, measured syndrome s = 10 (check 0 fired, check 1 quiet).
+p = 0.1
+detectors = [{0}, {0, 1}, {1}]  # checks lit by e0, e1, e2
+syndrome = (1, 0)
+
+# brute-force MLD: walk all 2^3 patterns, keep the consistent ones,
+# sum P(e) per logical class (class = number of flips mod 2).
+weights = np.zeros(2)  # index 0 = class I, index 1 = class L
+
+for bits in product((0, 1), repeat=3):
+    lit = set()
+    prob = 1.0
+
+    for on, dd in zip(bits, detectors):
+        prob = prob * (p if on == 1 else 1.0 - p)
+        if on == 1:
+            lit = lit ^ dd
+
+    hit = tuple(1 if d in lit else 0 for d in (0, 1))
+    if hit == syndrome:
+        weights[sum(bits) % 2] += prob
+
+print(weights)
+
+
+# the same two numbers by contraction. Build the six factor tensors...
+def biased_copy(degree, prior):
+    t = np.zeros((2,) * degree)
+    t[(0,) * degree] = 1.0 - prior
+    t[(1,) * degree] = prior
+
+    return t
+
+
+def parity(degree, target):
+    t = np.zeros((2,) * degree)
+
+    for idx in np.ndindex(*t.shape):
+        if sum(idx) % 2 == target:
+            t[idx] = 1.0
+
+    return t
+
+
+# ...one einsum letter per leg:
+#   a = e0-check0   b = e0-readout   c = e1-check0   d = e1-check1
+#   e = e1-readout  f = e2-check1    g = e2-readout  L = open class leg
+e0 = biased_copy(2, p)  # legs a, b
+e1 = biased_copy(3, p)  # legs c, d, e
+e2 = biased_copy(2, p)  # legs f, g
+c0 = parity(2, 1)  # legs a, c (pinned to s0 = 1)
+c1 = parity(2, 0)  # legs d, f (pinned to s1 = 0)
+obs = parity(4, 0)  # legs b, e, g, L
+
+# step 1: absorb e0, check 0, e1 -> T1 with legs b, d, e
+t1 = np.einsum("ab,ac,cde->bde", e0, c0, e1)
+print(t1[0, 1, 1].round(3), t1[1, 0, 0].round(3))
+
+# step 2: absorb check 1 and e2 -> T2 with legs b, e, g
+t2 = np.einsum("bde,df,fg->beg", t1, c1, e2)
+print(t2[0, 1, 1].round(3), t2[1, 0, 0].round(3))
+
+# step 3: the observable parity folds b, e, g into the open class leg L
+W = np.einsum("beg,begL->L", t2, obs)
+print(W)
+print(np.allclose(W, weights))
+print(int(np.argmax(W)))  # 1 is class L: report a logical flip
+```
+
+### Run it with qliff
+
+The pipeline at scale, in both bases: a surface-code memory, sampled shots, then decoding. `mld` is exact. `tn` cuts its bonds at 16 by default, or at 4 with `max_bond=4`. [`mwpm`](/decoders) is there to compare.
+
+```python run
+from qliff.codes import surface
+from qliff.decoders import mld, mwpm, tn
+from qliff.noise import Depolarize
+
+# the distance-3 surface code, three rounds of checks, both bases
+exp = surface(3).memory(rounds=3).noise(Depolarize(0.01))
+shots = exp.sample(1000, seed=7)
+
+print("mld     ", mld(shots).fails)
+print("tn      ", tn(shots).fails)
+print("tn chi 4", tn(shots, max_bond=4).fails)
+print("mwpm    ", mwpm(shots).fails)
+```
+
+`tn` at the default bond matches `mld` here, and `mwpm` fails more often on the same shots.
+
+One last thread. Every tensor here held a probability, but the same machinery accepts **complex** entries.
+
+Feed it signed *amplitudes* instead of probabilities and read $|\cdot|^2$ at the open legs. That gives the **coherent-noise decoder**, `qliff.decoders.coherent`: the one decoder family that handles non-Pauli errors like over-rotations and damping, which no probability-based decoder can represent. That is the [next explainer](./coherent).

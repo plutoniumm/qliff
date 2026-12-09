@@ -1,0 +1,41 @@
+# build outputs
+target/
+dist/
+build/
+wheelhouse/
+*.egg-info/
+qliff/_core*.so
+qliff/_core*.pyd
+qliff/_core*.dylib
+
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+**/_reports/
+
+# docs site: dependencies and generated files
+docs/node_modules/
+docs/.cache/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
+docs/api/
+# test reports (MDR_OUT=docs/tests ./do test)
+docs/tests/*.md
+!docs/tests/index.md
+docs/public/qliff.whl
+docs/public/qliff.json
+docs/public/python_stdlib.zip
+# vite config-loader temp files left behind by interrupted builds
+*.timestamp-*.mjs
+
+# local settings and secrets
+.env
+.vscode/
+.DS_Store
+
+# build toolchains the do script uses, unpacked in place
+.llvm-mingw/
+.emsdk/

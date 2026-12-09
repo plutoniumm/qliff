@@ -1,0 +1,14 @@
+# rule 1: banned words, Latin abbreviations, em dashes, semicolons, slashes between words or numbers
+extends: existence
+message: "Rule 1, plain and short: rewrite '%s'."
+level: warning
+ignorecase: true
+nonword: true
+tokens:
+  - '\b(?:please|simply|just|easy|easily)\b'
+  - '\b(?:e\.g|i\.e|etc|cf|viz|vs)\.'
+  - '—'
+  - '\s--\s'
+  - ';'
+  - '\b[a-z]+/[a-z]+\b'
+  - '\b\d+/\d+\b'

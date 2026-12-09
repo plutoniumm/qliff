@@ -1,0 +1,40 @@
+[package]
+name = "qliff-py"
+description = "Clifford + noisy stabilizer simulator (native core): the Python extension qliff._core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3.workspace = true
+qliff-glue.workspace = true
+qliff-frame = { path = "../frame", features = ["py"] }
+qliff-shot = { path = "../shot", features = ["py"] }
+qliff-dem = { path = "../dem", features = ["py"] }
+qliff-uf = { path = "../uf", features = ["py"] }
+qliff-mwpm = { path = "../mwpm", features = ["py"] }
+qliff-correlated = { path = "../correlated", features = ["py"] }
+qliff-bp = { path = "../bp", features = ["py"] }
+qliff-tesseract = { path = "../tesseract", features = ["py"] }
+qliff-trellis = { path = "../trellis", features = ["py"] }
+qliff-tn = { path = "../tn", features = ["py"] }
+qliff-gf2 = { path = "../gf2", features = ["py"] }
+qliff-graph = { path = "../graph", features = ["py"] }
+
+# Pyodide (wasm32-unknown-emscripten) gets neither: no GPU, no threads to contend, and emscripten's own malloc.
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+qliff-frame = { path = "../frame", features = ["py", "gpu"] }
+qliff-shot = { path = "../shot", features = ["py", "gpu"] }
+qliff-bp = { path = "../bp", features = ["py", "gpu"] }
+qliff-tn = { path = "../tn", features = ["py", "gpu"] }
+# Far less contended than the system malloc when many rayon workers allocate small buffers.
+mimalloc = { version = "0.1", default-features = false }
+
+# Pyodide has no threads: src/lib.rs sizes rayon's pool to one.
+[target.'cfg(target_os = "emscripten")'.dependencies]
+rayon.workspace = true

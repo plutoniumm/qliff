@@ -1,0 +1,11 @@
+[package]
+name = "qliff-glue"
+description = "qliff: the Python classes every binding shares"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+qliff-core.workspace = true
+pyo3.workspace = true
+rayon.workspace = true

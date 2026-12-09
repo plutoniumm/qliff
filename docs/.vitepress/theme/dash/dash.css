@@ -1,0 +1,521 @@
+/* The dash (Dash.vue). Kind colors (colors.ts) are the dataviz reference palette, light and dark steps; VitePress
+   puts .dark on <html> for dark mode, the OS setting included. */
+:root {
+  --dash-x: #ee7fac;
+  --dash-z: #257de0;
+  --dash-y: #008a17;
+  --dash-det: #f2a600;
+  --dash-obs: #6a4ce2;
+  --dash-flip: #00b894;
+  --dash-leak: #f47230;
+  --dash-piece-0: #4a4a4a;
+  --dash-piece-1: #8a8a8a;
+  --dash-piece-2: #b8b8b8;
+  --dash-piece-3: #2a2a2a;
+  --dash-ring: rgba(11, 11, 11, 0.18); /* the hairline round a filled mark */
+  --dash-one: var(--vp-c-text-3); /* a record that read 1 */
+  --dash-cell: 9px;
+  --dash-row: 20px;
+}
+.dark {
+  --dash-x: #e24d8b;
+  --dash-z: #338ced;
+  --dash-y: #0aac23;
+  --dash-det: #d28e05;
+  --dash-obs: #9887ef;
+  --dash-flip: #00a888;
+  --dash-leak: #e76624;
+  --dash-piece-0: #d0d0d0;
+  --dash-piece-1: #9a9a9a;
+  --dash-piece-2: #6a6a6a;
+  --dash-piece-3: #f0f0f0;
+  --dash-ring: rgba(255, 255, 255, 0.14);
+}
+
+.dash {
+  position: fixed;
+  inset: var(--vp-nav-height) 0 0 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-1);
+  font-size: 13px;
+}
+.dash-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+.dash-bar button {
+  padding: 3px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+}
+.dash-bar .dash-run {
+  background: var(--vp-c-brand-1);
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-white);
+}
+.dash-bar button:disabled {
+  opacity: 0.5;
+}
+.dash-made {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--vp-c-warning-soft);
+  color: var(--vp-c-warning-1);
+}
+
+/* split, panes, borders to drag */
+.dash-split {
+  display: flex;
+  flex: 1 1 0px;
+  min-width: 0;
+  min-height: 0;
+}
+.dash-split.row {
+  flex-direction: row;
+}
+.dash-split.col {
+  flex-direction: column;
+}
+.dash-drag {
+  flex: 0 0 5px;
+  background: var(--vp-c-divider);
+  touch-action: none;
+}
+.dash-split.row > .dash-drag {
+  cursor: col-resize;
+}
+.dash-split.col > .dash-drag {
+  cursor: row-resize;
+}
+.dash-drag:hover {
+  background: var(--vp-c-brand-soft);
+}
+.dash-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.dash-pane.shut {
+  flex: 0 0 auto !important;
+}
+.dash-split.row > .dash-pane.shut {
+  writing-mode: vertical-lr;
+}
+.dash-title {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--vp-c-text-2);
+  background: var(--vp-c-bg-soft);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.dash-caret {
+  width: 10px;
+}
+.dash-note {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  font-weight: 400;
+  cursor: default;
+}
+.dash-body {
+  flex: 1 1 0px;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+.dash-empty {
+  padding: 8px;
+  color: var(--vp-c-text-3);
+}
+.dash-chip {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--vp-c-warning-soft);
+  color: var(--vp-c-warning-1);
+}
+
+/* the code */
+.dash-editor {
+  display: flex;
+  height: 100%;
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  line-height: var(--dash-row);
+}
+.dash-nums {
+  flex: 0 0 auto;
+  overflow: hidden;
+  padding: 6px 0;
+  text-align: right;
+  color: var(--vp-c-text-3);
+  background: var(--vp-c-bg-soft);
+  user-select: none;
+}
+.dash-nums > div > div {
+  padding: 0 8px 0 12px;
+  height: var(--dash-row);
+  cursor: pointer;
+}
+.dash-src {
+  position: relative;
+  flex: 1 1 0px;
+  overflow: hidden;
+}
+.dash-lines {
+  position: absolute;
+  inset: 6px 0 auto 0;
+  pointer-events: none;
+}
+.dash-lines > div {
+  height: var(--dash-row);
+}
+.dash-src textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 6px 8px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  white-space: pre;
+  tab-size: 4;
+}
+.dash-console {
+  margin: 0;
+  height: 100%;
+  overflow: auto;
+  padding: 6px 8px;
+  font-family: var(--vp-font-family-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+
+/* links: the picked item (a heavy ring), what it comes from and leads to (a light ring), and the rest dimmed. Rings
+   are ink, not a hue: every hue here names a kind. */
+.dash .lit {
+  background-color: var(--vp-c-default-soft);
+  box-shadow: inset 0 0 0 1px var(--vp-c-text-2);
+}
+.dash .sel {
+  background-color: var(--vp-c-default-soft);
+  box-shadow: inset 0 0 0 2px var(--vp-c-text-1);
+}
+.dash .dim {
+  opacity: 0.3;
+}
+.dash .bits i.lit,
+.dash .bits i.sel,
+.dash .dash-site.lit,
+.dash .dash-site.sel {
+  outline: 1px solid var(--vp-c-text-1);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+.dash .bits i.sel,
+.dash .dash-site.sel {
+  outline-width: 2px;
+}
+.dash .bits i:not(.det, .obs, .flip, .one).lit {
+  background-color: var(--vp-c-bg-soft);
+}
+
+/* tables */
+.dash-table {
+  border-collapse: collapse;
+  margin: 0;
+  font-size: 12px;
+  display: table;
+  width: auto;
+}
+.dash-table th,
+.dash-table td {
+  padding: 1px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--vp-c-divider);
+  text-align: left;
+  white-space: nowrap;
+}
+.dash-table th {
+  position: sticky;
+  top: 0;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  font-weight: 600;
+}
+.dash-table tr {
+  border: 0;
+  background: transparent;
+}
+.dash-table tbody tr {
+  cursor: pointer;
+}
+.dash-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dash-calls tr.cur td:first-child {
+  box-shadow: inset 3px 0 0 var(--vp-c-text-2);
+}
+.dash-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--dash-ring);
+  vertical-align: -1px;
+}
+.dash-pauli b {
+  font-family: var(--vp-font-family-mono);
+  font-weight: 700;
+}
+.dash-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--vp-c-text-1);
+}
+
+/* the circuit */
+.dash-circuit {
+  height: 100%;
+  overflow: auto;
+}
+.dash-layers {
+  display: flex;
+  box-sizing: border-box;
+  min-height: 100%;
+}
+.dash-layer {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  padding: 0 4px;
+  border-right: 1px dashed var(--vp-c-divider);
+}
+.dash-layer-n {
+  color: var(--vp-c-text-3);
+  font-size: 11px;
+  text-align: center;
+}
+.dash-ins {
+  margin-bottom: 4px;
+}
+.dash-ins-name {
+  font-family: var(--vp-font-family-mono);
+  font-size: 11px;
+  padding: 0 3px;
+  border-radius: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dash-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 1px 3px;
+}
+.dash-site {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+.dash-site.hit {
+  width: 12px;
+  height: 12px;
+  box-shadow: inset 0 0 0 1px var(--dash-ring);
+}
+
+/* bit rows: shots and decoder */
+.dash-shots,
+.dash-decoder,
+.dash-dem {
+  height: 100%;
+  overflow: auto;
+  font-size: 11px;
+}
+.dash-shots-head,
+.dash-dec-row.head,
+.dash-dem-row.head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  background: var(--vp-c-bg);
+  color: var(--vp-c-text-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dash-shot,
+.dash-dec-row {
+  display: flex;
+  gap: 8px;
+  height: 16px;
+  align-items: center;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dash-shots .n,
+.dash-decoder .n {
+  flex: 0 0 36px;
+  text-align: right;
+  color: var(--vp-c-text-3);
+  font-variant-numeric: tabular-nums;
+}
+.dash-shots .grp {
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+.dash-shots .miss,
+.dash-decoder .miss {
+  flex: 0 0 auto;
+  min-width: 32px;
+  text-align: center;
+}
+.bits {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 1px;
+  box-sizing: border-box;
+}
+.dash-decoder .bits {
+  min-width: 48px;
+}
+.bits i,
+.dash-grid i {
+  display: inline-block;
+  width: var(--dash-cell);
+  height: var(--dash-cell);
+  border-radius: 1px;
+  background: var(--vp-c-bg-soft);
+}
+.bits i.one,
+.dash-grid i.one {
+  background: var(--dash-one);
+}
+.bits i.det {
+  background: var(--dash-det);
+}
+.bits i.obs {
+  background: var(--dash-obs);
+}
+.bits i.flip {
+  background: var(--dash-flip);
+}
+b.fail {
+  color: var(--dash-obs);
+}
+.dash-shot.cur .n,
+.dash-dec-row.cur .n {
+  box-shadow: inset -3px 0 0 var(--vp-c-text-1);
+  color: var(--vp-c-text-1);
+}
+
+/* the shot */
+.dash-ticks {
+  overflow-x: auto;
+  padding: 0 8px;
+}
+.dash-row {
+  display: flex;
+  gap: 1px;
+  height: var(--dash-cell);
+  margin-bottom: 1px;
+}
+.dash-row > span:empty {
+  flex: 0 0 auto;
+  margin-right: -1px;
+}
+.dash-row .n {
+  flex: 0 0 27px;
+  color: var(--vp-c-text-3);
+  font-size: 9px;
+  line-height: var(--dash-cell);
+  text-align: right;
+  padding-right: 4px;
+  box-sizing: border-box;
+}
+.dash-row i {
+  flex: 0 0 auto;
+  display: inline-block;
+  width: var(--dash-cell);
+  height: var(--dash-cell);
+  border-radius: 1px;
+  background: var(--vp-c-bg-soft);
+}
+.dash-row i.one {
+  background: var(--dash-one);
+}
+.dash-shot-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 8px;
+}
+.dash-grid-title {
+  padding: 0 8px;
+  color: var(--vp-c-text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.dash-grid {
+  display: grid;
+  grid-auto-rows: var(--dash-cell);
+  gap: 1px;
+  padding: 0 8px;
+  align-items: center;
+}
+.dash-grid .n {
+  color: var(--vp-c-text-3);
+  font-size: 9px;
+  line-height: var(--dash-cell);
+  text-align: right;
+  padding-right: 4px;
+}
+
+/* the error model */
+.dash-dem-row {
+  display: grid;
+  grid-template-columns: 44px 36px 56px 1fr 80px;
+  gap: 6px;
+  height: 18px;
+  align-items: center;
+  padding: 0 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.dash-dem-row .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dash-dem-row .dets,
+.dash-dem-row .obss {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--vp-font-family-mono);
+}

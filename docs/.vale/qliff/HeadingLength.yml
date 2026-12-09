@@ -1,0 +1,8 @@
+# rule 7: 2 to 5 words
+extends: occurrence
+message: "Rule 7, headings: keep a heading to 2 to 5 words."
+level: warning
+scope: heading
+min: 2
+max: 5
+token: '[^\s]+'

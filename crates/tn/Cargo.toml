@@ -1,0 +1,21 @@
+[package]
+name = "qliff-tn"
+description = "qliff: maximum-likelihood and tensor-network decoders"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+py = ["dep:pyo3", "dep:qliff-glue"]
+# CUDA only
+gpu = ["dep:cubecl"]
+
+[dependencies]
+qliff-core.workspace = true
+rayon.workspace = true
+pyo3 = { workspace = true, optional = true }
+qliff-glue = { workspace = true, optional = true }
+
+# CUDA alone: the sweep needs f64, which WGSL lacks
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+cubecl = { version = "=0.10.0", optional = true, default-features = false, features = ["cuda", "stdlib"] }

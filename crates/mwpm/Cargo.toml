@@ -1,0 +1,16 @@
+[package]
+name = "qliff-mwpm"
+description = "qliff: minimum-weight perfect matching (sparse blossom)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# the Python binding (src/py.rs); off for `cargo test`, on in crates/py
+py = ["dep:pyo3", "dep:qliff-glue"]
+
+[dependencies]
+qliff-core.workspace = true
+rayon.workspace = true
+pyo3 = { workspace = true, optional = true }
+qliff-glue = { workspace = true, optional = true }

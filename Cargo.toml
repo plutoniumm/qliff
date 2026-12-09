@@ -1,0 +1,56 @@
+# qliff 1.0 workspace. docs/developer.md says which crate owns what.
+#   crates/core   pure Rust: the tableau engine, random numbers, and the shared types and traits
+#   crates/glue   the Python classes every binding shares (Program, Dem, RustDecoder, ColTableau)
+#   crates/<pkg>  one crate per work package: pure Rust in lib.rs, its Python binding in py.rs behind
+#                 the `py` feature, exposing `py::register(module)`
+#   crates/py     the one Python extension (qliff._core): calls every crate's `register`
+# check one package alone:   cargo check -p qliff-<pkg> --features py
+# Rust tests (no Python):    cargo test --workspace --exclude qliff-py --exclude qliff-glue
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "1.0.0-rc.1"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/plutoniumm/qliff"
+
+[workspace.dependencies]
+qliff-core = { path = "crates/core" }
+qliff-glue = { path = "crates/glue" }
+# abi3-py311: one wheel per platform for every Python >= 3.11 (setup.py tags it the same way).
+# extension-module: never link libpython (only crates/py is ever linked, into the extension), and
+# with abi3 no interpreter is needed at build time, so `cargo check -p <crate> --features py` works
+# from any shell. Windows links python3.dll as raw-dylib (pyo3 0.29+), so a Windows cross-build needs no
+# Windows Python on the build machine.
+pyo3 = { version = "0.30", features = ["abi3-py311", "extension-module"] }
+rayon = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+# cargo's release defaults, pinned explicitly so no one silently loses them:
+# the frame/tableau hot loops rely on wrapping arithmetic (splitmix, seeds) and
+# on assertions being compiled out.
+debug-assertions = false
+overflow-checks = false
+# no strip (cargo's default is "debuginfo"; setup.py sets it back for every target but Apple's): rustc strips an
+# Apple build with its rust-objcopy, which leaves the symbol strings 4-byte aligned, and macOS 27's dyld refuses
+# that dylib ("mis-aligned LINKEDIT string pool"). A macOS dylib holds no debug info to strip.
+strip = false
+
+# `./do develop`, `./do test` and `cargo test` run on the dev profile. A per-shot loop (a sampler, a
+# decoder) is 10-90x slower unoptimised: minutes a shot for a beam decoder on a qLDPC code. So the dev
+# build is optimised; assertions and overflow checks stay on (the dev defaults). Never benchmark it:
+# no lto, checks on.
+[profile.dev]
+opt-level = 3
+
+# wgpu turns its debug and validation flags on in a build with debug assertions (wgpu-types
+# `InstanceFlags::from_build_config`). On Vulkan naga then writes a source line for every statement, a scan of
+# the whole shader each: the shot kernel's compile ran for minutes on a UHD 630 (Mesa 21.2.6). The dev build
+# keeps its assertions for qliff's code and builds wgpu's flags as a release build has them.
+[profile.dev.package.wgpu-types]
+debug-assertions = false

@@ -1,0 +1,25 @@
+[package]
+name = "qliff-shot"
+description = "qliff: the per-shot sampler: signed weights, leakage, the stateful Sim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# the Python binding (src/py.rs); off for `cargo test`, on in crates/py
+py = ["dep:pyo3", "dep:qliff-glue"]
+# the GPU path (src/run/gpu.rs, kernel.rs): many shots in lockstep, on a GPU when one is found at run time
+gpu = ["dep:cubecl", "qliff-core/gpu"]
+
+[dependencies]
+qliff-core.workspace = true
+rayon.workspace = true
+pyo3 = { workspace = true, optional = true }
+qliff-glue = { workspace = true, optional = true }
+
+# CubeCL as crates/frame pins it: wgpu (Metal) on macOS, CUDA or wgpu elsewhere.
+[target.'cfg(target_os = "macos")'.dependencies]
+cubecl = { version = "=0.10.0", optional = true, default-features = false, features = ["wgpu", "stdlib"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+cubecl = { version = "=0.10.0", optional = true, default-features = false, features = ["cuda", "wgpu", "stdlib"] }

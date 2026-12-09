@@ -1,0 +1,28 @@
+# rule 7: sentence case
+extends: capitalization
+message: "Rule 7, headings: use sentence case in '%s'."
+level: warning
+scope: heading
+match: $sentence
+exceptions:
+  - qliff
+  - Clifford
+  - Pauli
+  - Python
+  - Rust
+  - Pyodide
+  - VitePress
+  - GitHub
+  - Google
+  - CPU
+  - GPU
+  - CUDA
+  - AVX2
+  - Bell
+  - DEM
+  - BP
+  - TN
+  - X
+  - Y
+  - Z
+  - T

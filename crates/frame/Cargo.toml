@@ -1,0 +1,26 @@
+[package]
+name = "qliff-frame"
+description = "qliff: the Pauli-frame sampler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# the Python binding (src/py.rs)
+py = ["dep:pyo3", "dep:qliff-glue"]
+# Pauli-fault programs sampled on a GPU when one is found at run time (src/gpu.rs)
+gpu = ["dep:cubecl", "qliff-core/gpu"]
+
+[dependencies]
+qliff-core.workspace = true
+# the shot clock (`qliff_shot::Given`)
+qliff-shot = { path = "../shot" }
+rayon.workspace = true
+pyo3 = { workspace = true, optional = true }
+qliff-glue = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+cubecl = { version = "=0.10.0", optional = true, default-features = false, features = ["wgpu", "stdlib"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+cubecl = { version = "=0.10.0", optional = true, default-features = false, features = ["cuda", "wgpu", "stdlib"] }

@@ -1,0 +1,8 @@
+# rule 13: paragraphs of 3 lines at most
+# counts words (about 50 per 3 rendered lines), not lines; measure the rendered page if this misfires
+extends: occurrence
+message: "Rule 13, easy to read: split this paragraph (3 lines, about 50 words, at most)."
+level: warning
+scope: paragraph
+max: 50
+token: '\b\w+\b'
